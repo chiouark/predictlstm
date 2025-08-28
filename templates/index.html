@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Prédiction des Cours de Bourse</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>📈 Prédiction des 5 Prochains Jours</h1>
+
+    <form id="predict-form">
+      <label for="stock">Sélectionnez une action :</label>
+      <select name="stock" id="stock" required>
+        {% for stock in stocks %}
+          <option value="{{ stock }}">{{ stock }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">Prédire 📊</button>
+    </form>
+
+    <form id="train-form">
+      <button type="submit">Réentraîner le Modèle 🔄</button>
+    </form>
+
+    <div id="result"></div>
+
+    <canvas id="predictionChart" width="600" height="200"></canvas>
+    <h3>📉 Historique des 60 derniers jours</h3>
+    <canvas id="historyChart" width="600" height="200"></canvas>
+  </div>
+
+  <script>
+    let predictionChart = null;
+    let historyChart = null;
+
+    function renderPredictionChart(predictions) {
+      const ctx = document.getElementById('predictionChart').getContext('2d');
+      if (predictionChart) predictionChart.destroy();
+
+      predictionChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: ['Jour 1', 'Jour 2', 'Jour 3', 'Jour 4', 'Jour 5'],
+          datasets: [{
+            label: 'Prix prévu (DH)',
+            data: predictions,
+            backgroundColor: 'rgba(54, 162, 235, 0.2)',
+            borderColor: 'rgba(54, 162, 235, 1)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: {
+          scales: {
+            y: {
+              beginAtZero: false,
+              ticks: {
+                callback: value => '$' + value
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderHistoryChart(dates, values) {
+      const ctx = document.getElementById('historyChart').getContext('2d');
+      if (historyChart) historyChart.destroy();
+
+      historyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: dates,
+          datasets: [{
+            label: 'Historique (DH)',
+            data: values,
+            borderColor: 'rgba(255, 99, 132, 1)',
+            backgroundColor: 'rgba(255, 99, 132, 0.2)',
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: {
+          scales: {
+            y: {
+              beginAtZero: false,
+              ticks: {
+                callback: value => 'DH' + value
+              }
+            },
+            x: {
+              ticks: {
+                maxTicksLimit: 10
+              }
+            }
+          }
+        }
+      });
+    }
+
+    document.getElementById("predict-form").addEventListener("submit", function(e) {
+      e.preventDefault();
+      const stock = document.getElementById("stock").value;
+      const formData = new FormData();
+      formData.append("stock", stock);
+
+      // 🔮 Prédiction + Corrélés
+      fetch("/predict", {
+        method: "POST",
+        body: formData
+      })
+      .then(res => res.json())
+      .then(data => {
+        // Texte : Prédictions + corrélations
+        let resultHTML = "<h3>Prévisions :</h3>";
+        resultHTML += data.prediction.map((val, i) => `Jour ${i+1} : ${val.toFixed(2)} DH<br>`).join('');
+
+        resultHTML += "<br><h3>🔗 Actions les plus corrélées :</h3><ul>";
+        resultHTML += data.correlated_stocks.map(s => `<li>${s[0]} (corrélation : ${s[1]})</li>`).join('');
+        resultHTML += "</ul>";
+        document.getElementById("result").innerHTML = resultHTML;
+
+        renderPredictionChart(data.prediction);
+      });
+
+      // 📈 Historique
+      fetch("/history", {
+        method: "POST",
+        body: formData
+      })
+      .then(res => res.json())
+      .then(data => {
+        renderHistoryChart(data.dates, data.values);
+      });
+    });
+
+    document.getElementById("train-form").addEventListener("submit", function(e) {
+      e.preventDefault();
+      const stock = document.getElementById("stock").value;
+      const formData = new FormData();
+      formData.append("stock", stock);
+
+      fetch("/train", {
+        method: "POST",
+        body: formData
+      })
+      .then(res => res.json())
+      .then(data => {
+        alert(data.message);
+      });
+    });
+  </script>
+</body>
+</html>
