@@ -1,0 +1,27 @@
+# Environnement virtuel
+.venv/
+env/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Fichiers de l'IDE
+.vscode/
+
+# Fichiers d'environnement
+.env
+credentials.json
+secrets.json
+
+# Modèles / données volumineuses (ne pas commiter)
+*.h5
+*.pt
+data/
+models/
+
+# Jupyter
+.ipynb_checkpoints/

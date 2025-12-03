@@ -1,3 +1,4 @@
+# Backend: app.py
 from flask import Flask, request, jsonify, render_template
 import numpy as np
 import pandas as pd
@@ -5,10 +6,7 @@ import mysql.connector
 from tensorflow.keras.models import Sequential, load_model
 from tensorflow.keras.layers import LSTM, Dense
 from sklearn.preprocessing import MinMaxScaler
-#####ajout pour la regression lineaire
-from sklearn.linear_model import LinearRegression
-import joblib
-###############################
+import datetime
 import os
 
 app = Flask(__name__)
@@ -16,34 +14,30 @@ app = Flask(__name__)
 MODEL_DIR = "models"
 os.makedirs(MODEL_DIR, exist_ok=True)
 
-# 📌 Connexion à la base de données
 def get_db_connection():
     return mysql.connector.connect(
         host="localhost",
         user="root",
-        password="",  # change si tu as un mot de passe
+        password="",  
         database="bourse"
     )
 
-# 📌 Liste des actions disponibles
 def get_stock_names():
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SHOW COLUMNS FROM evolcours")
+    cursor.execute("SHOW COLUMNS FROM evolcours")  
     columns = cursor.fetchall()
     cursor.close()
     conn.close()
     return [col[0] for col in columns if col[0].lower() != 'date']
 
-# 📌 Récupère les données d'une action
 def get_stock_data(stock):
     conn = get_db_connection()
-    df = pd.read_sql(f"SELECT date, `{stock}` FROM evolcours ORDER BY date", conn)
+    df = pd.read_sql(f"SELECT date, `{stock}` FROM evolcours ORDER BY date", conn)  # Correction ici
     df['date'] = pd.to_datetime(df['date'])
     conn.close()
     return df
 
-# 📌 Prépare les données pour le modèle
 def prepare_data(df, sequence_length=60):
     scaler = MinMaxScaler()
     scaled_data = scaler.fit_transform(df[[df.columns[1]]].values)
@@ -53,7 +47,6 @@ def prepare_data(df, sequence_length=60):
         y.append(scaled_data[i:i+5, 0])
     return np.array(X), np.array(y), scaler
 
-# 📌 Crée un modèle LSTM
 def build_model(input_shape):
     model = Sequential()
     model.add(LSTM(50, return_sequences=False, input_shape=input_shape))
@@ -61,7 +54,6 @@ def build_model(input_shape):
     model.compile(optimizer='adam', loss='mean_squared_error')
     return model
 
-# 📌 Entraîne et sauvegarde le modèle
 def train_and_save_model(stock):
     df = get_stock_data(stock)
     X, y, scaler = prepare_data(df)
@@ -72,7 +64,6 @@ def train_and_save_model(stock):
     np.save(f"{MODEL_DIR}/{stock}_scaler.npy", scaler.scale_)
     np.save(f"{MODEL_DIR}/{stock}_min.npy", scaler.min_)
 
-# 📌 Prédiction
 def predict_stock(stock):
     df = get_stock_data(stock)
     latest_data = df[[df.columns[1]]].values[-60:]
@@ -86,54 +77,22 @@ def predict_stock(stock):
     prediction = scaler.inverse_transform(prediction.reshape(-1, 1)).flatten()
     return prediction.tolist()
 
-# 📌 Calcul des actions les plus corrélées
-def get_correlated_stocks(selected_stock, top_n=5):
-    conn = get_db_connection()
-    df = pd.read_sql("SELECT * FROM evolcours ORDER BY date", conn)
-    conn.close()
-    df = df.drop(columns=["date"])
-    if selected_stock not in df.columns:
-        return []
-
-    corr_series = df.corr()[selected_stock].drop(selected_stock).sort_values(ascending=False)
-    return [(stock, round(corr, 2)) for stock, corr in corr_series.head(top_n).items()]
-
-# 📌 Récupération des 60 derniers jours pour l'affichage
-@app.route('/history', methods=['POST'])
-def history():
-    stock = request.form['stock']
-    df = get_stock_data(stock)
-    last_60 = df.tail(60)
-    history_data = {
-        "dates": last_60['date'].dt.strftime('%Y-%m-%d').tolist(),
-        "values": last_60[last_60.columns[1]].tolist()
-    }
-    return jsonify(history_data)
-
-# 📌 Page d'accueil
 @app.route('/')
 def home():
     stocks = get_stock_names()
     return render_template('index.html', stocks=stocks)
 
-# 📌 Route de prédiction
 @app.route('/predict', methods=['POST'])
 def predict():
     stock = request.form['stock']
     prediction = predict_stock(stock)
-    correlated = get_correlated_stocks(stock)
-    return jsonify({
-        "prediction": prediction,
-        "correlated_stocks": correlated
-    })
+    return jsonify({"prediction": prediction})
 
-# 📌 Route d'entraînement
 @app.route('/train', methods=['POST'])
 def train():
     stock = request.form['stock']
     train_and_save_model(stock)
     return jsonify({"message": f"Modèle pour {stock} entraîné avec succès."})
 
-# 📌 Lancer l'application
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(debug=True)
